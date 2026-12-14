@@ -1,0 +1,4 @@
+*.love
+*.swp
+*~
+.DS_Store
