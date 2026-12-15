@@ -1,46 +1,58 @@
--- LÖVE callbacks only: input -> rules -> render.
+-- LÖVE callbacks only: scale the view, then hand input and drawing to the current screen.
+local screens = require("ui.screens")
+local view = require("ui.view")
+local W = require("ui.widgets")
+local sprites = require("ui.sprites")
 
-local game = require("rules.game")
-local input = require("ui.input")
-local render = require("ui.render")
-
--- UI-side state. The game state itself is only changed through game.apply.
-local app = {
-  state = nil,
-  lastEvents = {}, -- sentences from the most recent action
-  error = nil,     -- why the last key was rejected
-}
-
-local function newGame(seed)
-  app.state = game.new(seed)
-  app.lastEvents = { "Kill both rats." }
-  app.error = nil
+local function refreshScale()
+  local old = view.scale
+  view.resize(love.graphics.getDimensions())
+  if old ~= view.scale or not W.fonts.ui then W.loadFonts() end
 end
 
 function love.load()
-  render.load()
-  newGame(os.time())
+  love.keyboard.setKeyRepeat(false) -- one key press = one action
+  refreshScale()
+  sprites.load()
+  screens.register("title", require("ui.screens.title"))
+  screens.register("setup", require("ui.screens.setup"))
+  screens.register("dive", require("ui.screens.dive"))
+  screens.switch("title")
 end
 
-function love.keypressed(key)
-  local cmd = input.keypressed(key)
-  if not cmd then return end
+function love.resize()
+  refreshScale()
+end
 
-  if cmd.kind == "ui" then
-    if cmd.cmd == "quit" then love.event.quit() end
-    return
-  end
-
-  local ok, result = game.apply(app.state, cmd.action)
-  if ok then
-    app.error = nil
-    app.lastEvents = {}
-    for i = 1, #result do app.lastEvents[i] = result[i].text end
-  else
-    app.error = result
-  end
+function love.update(dt)
+  screens.call("update", dt)
 end
 
 function love.draw()
-  render.draw(app.state, app)
+  love.graphics.clear(0, 0, 0)
+  view.begin()
+  W.color(W.colors.bg)
+  love.graphics.rectangle("fill", 0, 0, view.W, view.H)
+  W.beginFrame()
+  screens.call("draw")
+  view.finish()
+end
+
+function love.keypressed(key)
+  local alt = love.keyboard.isDown("lalt", "ralt")
+  if key == "f11" or (key == "return" and alt) then
+    view.toggleFullscreen()
+    refreshScale()
+    return
+  end
+  screens.call("keypressed", key)
+end
+
+function love.textinput(t)
+  screens.call("textinput", t)
+end
+
+function love.mousepressed(x, y, button)
+  local vx, vy = view.toVirtual(x, y)
+  screens.call("mousepressed", vx, vy, button)
 end
